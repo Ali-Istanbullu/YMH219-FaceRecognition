@@ -4,6 +4,8 @@
     <Project Path="src/FaceRecognition.WinForms/FaceRecognition.WinForms.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FaceRecognition.PerformanceTests/FaceRecognition.PerformanceTests.csproj" />
+    <Project Path="tests/FaceRecognition.SmokeTests/FaceRecognition.SmokeTests.csproj" />
     <Project Path="tests/FaceRecognition.UnitTests/FaceRecognition.UnitTests.csproj" />
   </Folder>
 </Solution>
