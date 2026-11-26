@@ -126,12 +126,13 @@ public sealed class OrnekDeposu
                 Mat? yuz = null;
                 try
                 {
-                    yuz = Goruntu.DosyadanOku(dosya.FullName, ImreadModes.Grayscale);
+                    yuz = Goruntu.DosyadanOku(dosya.FullName, ImreadModes.Color);
                 }
                 catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
                 {
                     // okunamayan dosya: atlanir
                 }
+                // Yanlis boyut: bozuk ya da eski surumun (LBPH, gri 160x160) ornegi -> atlanir.
                 if (yuz is null || yuz.Width != YuzTanici.YuzBoyutu || yuz.Height != YuzTanici.YuzBoyutu)
                 {
                     yuz?.Dispose();

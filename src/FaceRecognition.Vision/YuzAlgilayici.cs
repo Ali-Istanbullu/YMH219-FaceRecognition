@@ -53,10 +53,13 @@ public sealed class YuzAlgilayici : IDisposable
                 (int)(yuzler.At<float>(i, 2) / olcek), (int)(yuzler.At<float>(i, 3) / olcek)) & tumGoruntu;
             if (kutu.Width > 0 && kutu.Height > 0)
             {
-                // 4-5: sag goz, 6-7: sol goz (YuNet'in yuz noktalari)
-                var sagGoz = new Point2f((float)(yuzler.At<float>(i, 4) / olcek), (float)(yuzler.At<float>(i, 5) / olcek));
-                var solGoz = new Point2f((float)(yuzler.At<float>(i, 6) / olcek), (float)(yuzler.At<float>(i, 7) / olcek));
-                sonuc.Add(new YuzBolgesi(kutu, yuzler.At<float>(i, 14), sagGoz, solGoz));
+                // Sutun 4-13: 5 yuz noktasi (x, y), orijinal goruntu olcegine geri cevrilir.
+                var noktalar = new Point2f[5];
+                for (int n = 0; n < 5; n++)
+                {
+                    noktalar[n] = new Point2f((float)(yuzler.At<float>(i, 4 + 2 * n) / olcek), (float)(yuzler.At<float>(i, 5 + 2 * n) / olcek));
+                }
+                sonuc.Add(new YuzBolgesi(kutu, yuzler.At<float>(i, 14), noktalar));
             }
         }
         return sonuc;

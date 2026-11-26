@@ -27,73 +27,75 @@ public static class Goruntu
         File.WriteAllBytes(yol, baytlar);
     }
 
-    // Hizalamada gozlerin 160x160 yuzdeki yeri: soldan/ustten %35. Gozler arasi = 160 * (1 - 2*0.35) = 48 piksel.
-    private const double GozOrani = 0.35;
+    // SFace'in egitildigi yuz duzeni: 112x112 resimde 5 noktanin yeri (sag goz, sol goz, burun, agiz sag/sol).
+    // OpenCV'nin FaceRecognizerSF::alignCrop'undaki sablonun aynisi (modules/objdetect/src/face_recognize.cpp).
+    private static readonly Point2f[] Sablon =
+    [
+        new(38.2946f, 51.6963f), new(73.5318f, 51.5014f), new(56.0252f, 71.7366f), new(41.5493f, 92.3655f), new(70.7299f, 92.2041f)
+    ];
 
-    // Yuzu tanima icin hazirlar. Gozler biliniyorsa HIZALAR: kafa egikse dondurur, gozler hep ayni yere ve ayni
-    // uzakliga gelecek sekilde olcekler (yuz kameraya yakin/uzak, sola/saga egik olsa da ornekler ayni duzende olur).
-    // Sonra gri 160x160 + histogram esitleme. Ornek eklerken ve tanirken AYNI islem yapilir.
-    public static Mat YuzuHazirla(Mat bgr, YuzBolgesi yuz)
+    // Yuzu tanima icin hizalar: 5 yuz noktasini sablona en iyi oturtan donusum (dondurme + olcek + kaydirma) bulunur,
+    // yuz 112x112 RENKLI resme cevrilir. Kafa egik, kameraya yakin/uzak olsa da ornekler ayni duzende olur.
+    // Nokta yoksa kutu kirpilip 112x112 yapilir. Ornek eklerken ve tanirken AYNI islem yapilir.
+    public static Mat YuzuHizala(Mat bgr, YuzBolgesi yuz)
     {
-        if (yuz.SagGoz is not { } sag || yuz.SolGoz is not { } sol)
-        {
-            return YuzuHazirla(bgr, yuz.Kutu);
-        }
-        double dx = sol.X - sag.X;
-        double dy = sol.Y - sag.Y;
-        double gozArasi = Math.Sqrt(dx * dx + dy * dy);
-        if (gozArasi < 1)
-        {
-            return YuzuHazirla(bgr, yuz.Kutu);   // gozler ust uste: hizalanamaz, kutu kullanilir
-        }
-
+        using Mat renkli = RenkliKopya(bgr);
         int boyut = YuzTanici.YuzBoyutu;
-        double aci = Math.Atan2(dy, dx) * 180 / Math.PI;
-        double olcek = boyut * (1 - 2 * GozOrani) / gozArasi;
-        var merkez = new Point2f((sag.X + sol.X) / 2, (sag.Y + sol.Y) / 2);
-        using Mat donusum = Cv2.GetRotationMatrix2D(merkez, aci, olcek);
-        // Goz merkezi cikti resminde (yatay orta, ustten %35) noktasina tasinir.
-        donusum.Set(0, 2, donusum.At<double>(0, 2) + (boyut / 2.0 - merkez.X));
-        donusum.Set(1, 2, donusum.At<double>(1, 2) + (boyut * GozOrani - merkez.Y));
-
-        using var gri = new Mat();
-        if (bgr.Channels() == 1)
-        {
-            bgr.CopyTo(gri);
-        }
-        else
-        {
-            Cv2.CvtColor(bgr, gri, ColorConversionCodes.BGR2GRAY);
-        }
-        using var hizali = new Mat();
-        Cv2.WarpAffine(gri, hizali, donusum, new Size(boyut, boyut), InterpolationFlags.Linear, BorderTypes.Replicate);
         var sonuc = new Mat();
-        Cv2.EqualizeHist(hizali, sonuc);
+        if (yuz.Noktalar is { Length: 5 } noktalar)
+        {
+            double[] d = BenzerlikDonusumu(noktalar, Sablon);
+            using var donusum = new Mat(2, 3, MatType.CV_64FC1);
+            donusum.Set(0, 0, d[0]); donusum.Set(0, 1, -d[1]); donusum.Set(0, 2, d[2]);
+            donusum.Set(1, 0, d[1]); donusum.Set(1, 1, d[0]); donusum.Set(1, 2, d[3]);
+            Cv2.WarpAffine(renkli, sonuc, donusum, new Size(boyut, boyut), InterpolationFlags.Linear);
+            return sonuc;
+        }
+        Rect kirpilmis = yuz.Kutu & new Rect(0, 0, bgr.Width, bgr.Height);
+        if (kirpilmis.Width <= 0 || kirpilmis.Height <= 0)
+        {
+            sonuc.Dispose();
+            throw new ArgumentException("Yuz kutusu goruntunun disinda.", nameof(yuz));   // bug: algilayici boyle kutu vermez
+        }
+        using var parca = new Mat(renkli, kirpilmis);
+        Cv2.Resize(parca, sonuc, new Size(boyut, boyut));
         return sonuc;
     }
 
-    // Goz bilgisi yoksa: kutuyu kirpar (tasan kismi atar), gri 160x160 + histogram esitleme.
-    public static Mat YuzuHazirla(Mat bgr, Rect kutu)
+    // En kucuk kareler benzerlik donusumu (Umeyama, 2B): hedef ~= [a -b; b a] * kaynak + t.
+    // Donus: [a, b, tx, ty]. (a = olcek*cos(aci), b = olcek*sin(aci))
+    internal static double[] BenzerlikDonusumu(Point2f[] kaynak, Point2f[] hedef)
     {
-        Rect kirpilmis = kutu & new Rect(0, 0, bgr.Width, bgr.Height);
-        if (kirpilmis.Width <= 0 || kirpilmis.Height <= 0)
+        double kx = kaynak.Average(p => p.X), ky = kaynak.Average(p => p.Y);
+        double hx = hedef.Average(p => p.X), hy = hedef.Average(p => p.Y);
+        double pay1 = 0, pay2 = 0, payda = 0;
+        for (int i = 0; i < kaynak.Length; i++)
         {
-            throw new ArgumentException("Yuz kutusu goruntunun disinda.", nameof(kutu));   // bug: algilayici boyle kutu vermez
+            double px = kaynak[i].X - kx, py = kaynak[i].Y - ky;
+            double qx = hedef[i].X - hx, qy = hedef[i].Y - hy;
+            pay1 += px * qx + py * qy;
+            pay2 += px * qy - py * qx;
+            payda += px * px + py * py;
         }
-        using var parca = new Mat(bgr, kirpilmis);
-        using var gri = new Mat();
-        if (parca.Channels() == 1)
+        if (payda < 1e-9)
         {
-            parca.CopyTo(gri);
+            throw new ArgumentException("Yuz noktalari ust uste.", nameof(kaynak));   // bug: YuNet boyle nokta vermez
+        }
+        double a = pay1 / payda, b = pay2 / payda;
+        return [a, b, hx - (a * kx - b * ky), hy - (b * kx + a * ky)];
+    }
+
+    private static Mat RenkliKopya(Mat goruntu)
+    {
+        var renkli = new Mat();
+        if (goruntu.Channels() == 1)
+        {
+            Cv2.CvtColor(goruntu, renkli, ColorConversionCodes.GRAY2BGR);
         }
         else
         {
-            Cv2.CvtColor(parca, gri, ColorConversionCodes.BGR2GRAY);
+            goruntu.CopyTo(renkli);
         }
-        using var kucuk = new Mat();
-        Cv2.Resize(gri, kucuk, new Size(YuzTanici.YuzBoyutu, YuzTanici.YuzBoyutu));
-        var sonuc = new Mat();
-        Cv2.EqualizeHist(kucuk, sonuc);
-        return sonuc;
+        return renkli;
     }
 }

@@ -7,44 +7,49 @@ namespace FaceRecognition.UnitTests;
 [TestClass]
 public sealed class GoruntuTestleri
 {
-    private static string ModelYolu() => Path.Combine(AppContext.BaseDirectory, "models", "face_detection_yunet_2023mar.onnx");
+    private static string ModelYolu() => YapayGoruntu.AlgilamaModeli();
 
     [TestMethod]
-    public void YuzuHazirla_TasanKutuyuKirpar_Gri160Yapar()
+    public void YuzuHizala_NoktaYoksa_TasanKutuyuKirpar_Renkli112Yapar()
     {
-        using var renkli = new Mat(300, 400, MatType.CV_8UC3, new Scalar(10, 120, 240));
+        using var gri = new Mat(300, 400, MatType.CV_8UC1, Scalar.All(120));
 
-        using Mat hazir = Goruntu.YuzuHazirla(renkli, new Rect(350, 250, 200, 200));   // sag alttan tasiyor
+        using Mat hizali = Goruntu.YuzuHizala(gri, new YuzBolgesi(new Rect(350, 250, 200, 200), 0.9f));   // sag alttan tasiyor
 
-        Assert.AreEqual(1, hazir.Channels());
-        Assert.AreEqual(new Size(YuzTanici.YuzBoyutu, YuzTanici.YuzBoyutu), hazir.Size());
+        Assert.AreEqual(3, hizali.Channels());
+        Assert.AreEqual(new Size(YuzTanici.YuzBoyutu, YuzTanici.YuzBoyutu), hizali.Size());
     }
 
-    // Kafa 30 derece egik: hizalamadan sonra iki goz ayni satirda, beklenen yerlerde (ustten %35, gozler arasi 48 px).
+    // Kafa 30 derece egik, 2 kat buyuk, kaymis bir yuzun 5 noktasi: hizalamadan sonra SFace sablonundaki yerlere gelmeli.
     [TestMethod]
-    public void YuzuHazirla_GozlereGoreHizalar()
+    public void YuzuHizala_BesNoktayiSablonaOturtur()
     {
-        using var resim = new Mat(400, 400, MatType.CV_8UC1, Scalar.All(0));
-        var sag = new Point2f(150, 200);
-        double aci = 30 * Math.PI / 180;
-        var sol = new Point2f((float)(150 + 80 * Math.Cos(aci)), (float)(200 + 80 * Math.Sin(aci)));
-        Cv2.Circle(resim, new Point((int)sag.X, (int)sag.Y), 4, Scalar.All(255), -1);
-        Cv2.Circle(resim, new Point((int)sol.X, (int)sol.Y), 4, Scalar.All(255), -1);
+        Point2f[] sablon = [new(38.2946f, 51.6963f), new(73.5318f, 51.5014f), new(56.0252f, 71.7366f), new(41.5493f, 92.3655f), new(70.7299f, 92.2041f)];
+        double aci = 30 * Math.PI / 180, olcek = 2;
+        Point2f[] noktalar = sablon.Select(p => new Point2f(
+            (float)(olcek * (Math.Cos(aci) * p.X - Math.Sin(aci) * p.Y) + 150),
+            (float)(olcek * (Math.Sin(aci) * p.X + Math.Cos(aci) * p.Y) + 60))).ToArray();
+        using var resim = new Mat(500, 500, MatType.CV_8UC3, Scalar.All(0));
+        foreach (Point2f p in noktalar)
+        {
+            Cv2.Circle(resim, new Point((int)Math.Round(p.X), (int)Math.Round(p.Y)), 4, Scalar.All(255), -1);
+        }
 
-        using Mat hizali = Goruntu.YuzuHazirla(resim, new YuzBolgesi(new Rect(100, 120, 200, 200), 0.9f, sag, sol));
+        using Mat hizali = Goruntu.YuzuHizala(resim, new YuzBolgesi(new Rect(100, 50, 250, 300), 0.9f, noktalar));
 
-        Assert.AreEqual(new Size(160, 160), hizali.Size());
-        // En parlak iki bolgenin merkezleri: (56, 56) ve (104, 56) civari olmali.
+        Assert.AreEqual(new Size(112, 112), hizali.Size());
+        using var gri = new Mat();
+        Cv2.CvtColor(hizali, gri, ColorConversionCodes.BGR2GRAY);
         using var esik = new Mat();
-        Cv2.Threshold(hizali, esik, 200, 255, ThresholdTypes.Binary);
+        Cv2.Threshold(gri, esik, 100, 255, ThresholdTypes.Binary);
         Cv2.FindContours(esik, out Point[][] konturlar, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
-        Point2f[] merkezler = konturlar.Select(k => { Moments m = Cv2.Moments(k); return new Point2f((float)(m.M10 / m.M00), (float)(m.M01 / m.M00)); })
-            .OrderBy(p => p.X).ToArray();
-        Assert.HasCount(2, merkezler);
-        Assert.AreEqual(56, merkezler[0].X, 3);
-        Assert.AreEqual(104, merkezler[1].X, 3);
-        Assert.AreEqual(56, merkezler[0].Y, 3);
-        Assert.AreEqual(56, merkezler[1].Y, 3);
+        Point2f[] merkezler = konturlar.Select(k => { Moments m = Cv2.Moments(k); return new Point2f((float)(m.M10 / m.M00), (float)(m.M01 / m.M00)); }).ToArray();
+        Assert.HasCount(5, merkezler);
+        foreach (Point2f beklenen in sablon)
+        {
+            double enYakin = merkezler.Min(m => Math.Sqrt((m.X - beklenen.X) * (m.X - beklenen.X) + (m.Y - beklenen.Y) * (m.Y - beklenen.Y)));
+            Assert.IsLessThan(1.5, enYakin, $"{beklenen} noktasina en yakin {enYakin:0.00} px");
+        }
     }
 
     [TestMethod]
@@ -54,7 +59,7 @@ public sealed class GoruntuTestleri
         try
         {
             using var algilayici = new YuzAlgilayici(ModelYolu());
-            using var tanici = new YuzTanici();
+            using var tanici = new YuzTanici(YapayGoruntu.TanimaModeli());
             var servis = new YuzServisi(algilayici, tanici, new OrnekDeposu(klasor));
             using var analizci = new ArkaPlanAnalizci(servis);
             int analizSayisi = 0;
@@ -153,7 +158,7 @@ public sealed class GoruntuTestleri
         try
         {
             using var algilayici = new YuzAlgilayici(ModelYolu());
-            using var tanici = new YuzTanici();
+            using var tanici = new YuzTanici(YapayGoruntu.TanimaModeli());
             var servis = new YuzServisi(algilayici, tanici, new OrnekDeposu(klasor));
             using var bos = new Mat(480, 640, MatType.CV_8UC3, Scalar.All(30));
 
@@ -185,7 +190,7 @@ public sealed class GoruntuTestleri
                 }
             }
             using var algilayici = new YuzAlgilayici(ModelYolu());
-            using var tanici = new YuzTanici();
+            using var tanici = new YuzTanici(YapayGoruntu.TanimaModeli());
             var servis = new YuzServisi(algilayici, tanici, depo);
 
             Assert.AreEqual(0, servis.YenidenEgit());

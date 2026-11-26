@@ -36,15 +36,15 @@ public static class SonucCizici
     public static (Color Renk, string Baslik) Etiket(int sira, YuzSonucu sonuc) => sonuc.Tahmin switch
     {
         null => (Egitimsiz, $"{sira}) Yüz"),
-        { Bilinmiyor: true } t => (Bilinmeyen, $"{sira}) Bilinmiyor ({t.Uzaklik:0})"),
-        { } t => (Taninan, $"{sira}) {t.Etiket} ({t.Uzaklik:0})")
+        { Bilinmiyor: true } t => (Bilinmeyen, $"{sira}) Bilinmiyor ({t.Benzerlik:0.00})"),
+        { } t => (Taninan, $"{sira}) {t.Etiket} ({t.Benzerlik:0.00})")
     };
 
     // Sag panelde gosterilen tam aciklama (G4: etiket + guven skoru).
     public static string Aciklama(int sira, YuzSonucu sonuc) => sonuc.Tahmin switch
     {
         null => $"{sira}) Yüz bulundu (algılama skoru {sonuc.Yuz.AlgilamaSkoru:0.00}). Tanıma için önce örnek ekleyin.",
-        { Bilinmiyor: true } t => $"{sira}) Bilinmiyor — en yakın: {t.Etiket}, uzaklık {t.Uzaklik:0.0} (eşik {t.Esik:0}; küçük = daha benzer)",
-        { } t => $"{sira}) {t.Etiket} — uzaklık {t.Uzaklik:0.0} (eşik {t.Esik:0}; küçük = daha benzer)"
+        { Bilinmiyor: true } t => $"{sira}) Bilinmiyor — en benzer: {t.Etiket}, benzerlik {t.Benzerlik:0.00} (eşik {t.Esik:0.00}; büyük = daha benzer)",
+        { } t => $"{sira}) {t.Etiket} — benzerlik {t.Benzerlik:0.00} (eşik {t.Esik:0.00}; büyük = daha benzer)"
     };
 }

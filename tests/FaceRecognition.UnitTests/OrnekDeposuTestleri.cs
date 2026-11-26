@@ -116,7 +116,7 @@ public sealed class OrnekDeposuTestleri
         depo.Ekle("A", yuz);
         string etiketKlasoru = Path.Combine(_klasor, "A");
         File.WriteAllText(Path.Combine(etiketKlasoru, "bozuk.png"), "resim degil");
-        using var kucuk = new Mat(50, 50, MatType.CV_8UC1, Scalar.All(128));
+        using var kucuk = new Mat(160, 160, MatType.CV_8UC1, Scalar.All(128));   // eski surumun (LBPH) ornegi gibi
         Goruntu.PngYaz(Path.Combine(etiketKlasoru, "kucuk.png"), kucuk);
 
         (Dictionary<string, IReadOnlyList<Mat>> ornekler, int atlanan) = depo.HepsiniYukle();

@@ -8,7 +8,7 @@ using OpenCvSharp.Extensions;
 namespace FaceRecognition.WinForms.Forms;
 
 // Ana pencere: solda goruntu (kamera ya da secilen resim), sagda kontroller ve sonuclar.
-// Kamera: her kare hemen ekrana basilir, ustune SON analizin kutulari cizilir. Analiz (YuNet + LBPH) ArkaPlanAnalizci'da,
+// Kamera: her kare hemen ekrana basilir, ustune SON analizin kutulari cizilir. Analiz (YuNet + SFace) ArkaPlanAnalizci'da,
 // ayri thread'de, en son kare uzerinde calisir (Ali'nin denemesi: analiz her karede yapilinca goruntu akici degildi).
 // Arayuz bir onceki kareyi gostermeden yenisi gelirse o kare atlanir (ekran donmaz, bellek birikmez).
 public sealed class AnaForm : Form
@@ -30,8 +30,8 @@ public sealed class AnaForm : Form
     private readonly Button _ornekler = Buton("Örnekler...");
     private readonly Button _yuzleriKaydet = Buton("Yüzleri kaydet");
     private readonly Button _klasoruAc = Buton("Klasörü aç");
-    private readonly Label _kaynakDurumu = new() { AutoSize = true, MaximumSize = new System.Drawing.Size(290, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(3, 6, 3, 6) };
-    private readonly Label _modelDurumu = new() { AutoSize = true, MaximumSize = new System.Drawing.Size(290, 0), Margin = new Padding(3, 6, 3, 6) };
+    private readonly Label _kaynakDurumu = new() { AutoSize = true, MaximumSize = new System.Drawing.Size(360, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(3, 6, 3, 6) };
+    private readonly Label _modelDurumu = new() { AutoSize = true, MaximumSize = new System.Drawing.Size(360, 0), Margin = new Padding(3, 6, 3, 6) };
     private readonly ListBox _sonucListesi = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
 
     private readonly Lock _kareKilidi = new();
@@ -51,12 +51,15 @@ public sealed class AnaForm : Form
         _gunlukcu = gunlukcu;
 
         Text = "FaceRecognition — OpenCV ile Yüz Algılama ve Tanıma";
+        // Olculer 96 DPI'a gore yazildi; ekran olcegi %125/%150 ise WinForms hepsini buyutur (Ali'de sag panel sigmiyordu).
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9.75f);
         MinimumSize = new System.Drawing.Size(960, 600);
         Size = new System.Drawing.Size(1180, 720);
         StartPosition = FormStartPosition.CenterScreen;
 
-        var sagPanel = new TableLayoutPanel { Dock = DockStyle.Right, Width = 320, ColumnCount = 1, Padding = new Padding(8) };
+        var sagPanel = new TableLayoutPanel { Dock = DockStyle.Right, Width = 390, ColumnCount = 1, Padding = new Padding(8) };
         sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         sagPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -82,11 +85,21 @@ public sealed class AnaForm : Form
         _analizci.AnalizBitti += AnalizBitti;
         _analizci.Hata += AnalizHatasi;
 
+        Load += (_, _) => EkranaSigdir(this);
         Shown += (_, _) => { Egit(); DurumuGoster(); };
         FormClosing += (_, _) => { _kamera.Durdur(); _analizci.Durdur(); };
     }
 
     // ============================ Yerlesim yardimcilari ============================
+
+    // Olcekleme sonrasi pencere ekrandan buyukse calisma alanina kucultulur ve ortalanir.
+    internal static void EkranaSigdir(Form pencere)
+    {
+        Rectangle alan = Screen.FromControl(pencere).WorkingArea;
+        pencere.MinimumSize = new System.Drawing.Size(Math.Min(pencere.MinimumSize.Width, alan.Width), Math.Min(pencere.MinimumSize.Height, alan.Height));
+        pencere.Size = new System.Drawing.Size(Math.Min(pencere.Width, alan.Width), Math.Min(pencere.Height, alan.Height));
+        pencere.Location = new System.Drawing.Point(alan.Left + (alan.Width - pencere.Width) / 2, alan.Top + (alan.Height - pencere.Height) / 2);
+    }
 
     private static Button Buton(string metin) => new() { Text = metin, AutoSize = true, MinimumSize = new System.Drawing.Size(92, 32) };
 
@@ -331,10 +344,22 @@ public sealed class AnaForm : Form
 
     private void Egit()
     {
-        int atlanan = _servis.YenidenEgit();
+        int atlanan;
+        try
+        {
+            atlanan = _servis.YenidenEgit();
+        }
+        catch (ModelHatasi hata)
+        {
+            _gunlukcu.Hata(hata, "Model egitilemedi.");
+            HataGoster(hata.Message);
+            return;
+        }
         if (atlanan > 0)
         {
-            _gunlukcu.Uyari($"{atlanan} bozuk ornek atlandi.");
+            _gunlukcu.Uyari($"{atlanan} ornek atlandi (bozuk ya da eski surumun ornegi).");
+            HataGoster($"{atlanan} örnek kullanılamadı (bozuk ya da eski sürümde eklenmiş). " +
+                "\"Örnekler...\" penceresinden o etiketleri silip yeniden ekleyin.");
         }
     }
 
@@ -404,7 +429,7 @@ public sealed class AnaForm : Form
         int ornek = etiketler.Sum(e => e.OrnekSayisi);
         _modelDurumu.Text = etiketler.Count == 0
             ? "Henüz örnek yok: sadece yüz algılama yapılır. Tanıma için \"Örnekler...\" ile en az 2 etiket ekleyin."
-            : $"{etiketler.Count} etiket, {ornek} örnek. Eşik {_servis.Esik:0} (uzaklık bunun üstündeyse \"Bilinmiyor\")." +
+            : $"{etiketler.Count} etiket, {ornek} örnek. Eşik {_servis.Esik:0.00} (benzerlik bunun altındaysa \"Bilinmiyor\")." +
               (etiketler.Count < 2 ? "\nÖdev için en az 2 etiket gerekir." : "");
         _modelDurumu.ForeColor = etiketler.Count < 2 ? Color.DarkOrange : SystemColors.ControlText;
         _yuzleriKaydet.Enabled = _sonSonuclar.Count > 0;

@@ -32,6 +32,8 @@ public sealed class OrnekFormu : Form
         _gunlukcu = gunlukcu;
 
         Text = "Örnekler — eğitim verisi";
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9.75f);
         Size = new System.Drawing.Size(980, 600);
         MinimumSize = new System.Drawing.Size(820, 480);
@@ -92,6 +94,7 @@ public sealed class OrnekFormu : Form
             _sil.Enabled = _liste.SelectedItems.Count == 1;
             OrnekleriGoster();
         };
+        Load += (_, _) => AnaForm.EkranaSigdir(this);
         Shown += (_, _) => Listele();
         FormClosed += (_, _) => ResimleriBirak();
     }
@@ -144,7 +147,7 @@ public sealed class OrnekFormu : Form
             _servis.OrnekSil(ornek.Yol);
             Bildir("Örnek silindi, model yeniden eğitildi.", basarili: true);
         }
-        catch (OrnekHatasi hata)
+        catch (Exception hata) when (hata is OrnekHatasi or ModelHatasi)
         {
             Bildir(hata.Message, basarili: false);
         }
@@ -295,7 +298,7 @@ public sealed class OrnekFormu : Form
             _gunlukcu.Bilgi("Bir etiket silindi.");
             Bildir($"\"{etiket}\" silindi, model yeniden eğitildi.", basarili: true);
         }
-        catch (OrnekHatasi hata)
+        catch (Exception hata) when (hata is OrnekHatasi or ModelHatasi)
         {
             Bildir(hata.Message, basarili: false);
         }

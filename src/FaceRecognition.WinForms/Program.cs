@@ -27,7 +27,7 @@ internal static class Program
 
         try
         {
-            using ServiceProvider servisler = ServisleriKur(gunlukcu, UygulamaYollari.ModelYolu(),
+            using ServiceProvider servisler = ServisleriKur(gunlukcu, UygulamaYollari.ModelKlasoru(),
                 UygulamaYollari.OrnekKlasoru(), UygulamaYollari.YuzKlasoru());
             Application.Run(servisler.GetRequiredService<AnaForm>());
         }
@@ -45,13 +45,13 @@ internal static class Program
 
     // ================= DI KURULUMU (hepsi Singleton: tek pencere, tek kamera, tek model) =================
     // internal: smoke testleri ayni kayitlarla container'i kurabilsin.
-    internal static ServiceProvider ServisleriKur(IGunlukcu gunlukcu, string modelYolu, string ornekKlasoru, string yuzKlasoru)
+    internal static ServiceProvider ServisleriKur(IGunlukcu gunlukcu, string modelKlasoru, string ornekKlasoru, string yuzKlasoru)
     {
         var servisler = new ServiceCollection();
 
         servisler.AddSingleton(gunlukcu);
-        servisler.AddSingleton(_ => new YuzAlgilayici(modelYolu));
-        servisler.AddSingleton<YuzTanici>();
+        servisler.AddSingleton(_ => new YuzAlgilayici(Path.Combine(modelKlasoru, UygulamaYollari.AlgilamaModeli)));
+        servisler.AddSingleton(_ => new YuzTanici(Path.Combine(modelKlasoru, UygulamaYollari.TanimaModeli)));
         servisler.AddSingleton(_ => new OrnekDeposu(ornekKlasoru));
         servisler.AddSingleton<YuzServisi>();
         servisler.AddSingleton(_ => new YuzKaydedici(yuzKlasoru));

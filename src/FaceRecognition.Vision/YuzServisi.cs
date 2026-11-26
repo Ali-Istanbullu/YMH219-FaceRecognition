@@ -40,8 +40,8 @@ public sealed class YuzServisi
                 Tahmin? tahmin = null;
                 if (_tanici.EtiketSayisi > 0)
                 {
-                    using Mat hazir = Goruntu.YuzuHazirla(bgr, yuz);
-                    tahmin = _tanici.TahminEt(hazir);
+                    using Mat hizali = Goruntu.YuzuHizala(bgr, yuz);
+                    tahmin = _tanici.TahminEt(hizali);
                 }
                 sonuclar.Add(new YuzSonucu(yuz, tahmin));
             }
@@ -70,7 +70,7 @@ public sealed class YuzServisi
         }
     }
 
-    // Goruntudeki TEK yuzu etikete ornek olarak ekler ve modeli yeniden egitir.
+    // Goruntudeki TEK yuzu etikete ornek olarak ekler (hizalanmis 112x112 renkli yuz kaydedilir) ve modele ekler.
     // Yuz yoksa ya da birden fazlaysa OrnekHatasi (yanlis kisinin ornek olarak eklenmemesi icin).
     public void OrnekEkle(string etiket, Mat bgr)
     {
@@ -85,9 +85,9 @@ public sealed class YuzServisi
             {
                 throw new OrnekHatasi($"Görüntüde {yuzler.Count} yüz var. Örnek eklerken karede sadece bir kişi olmalı.");
             }
-            using Mat hazir = Goruntu.YuzuHazirla(bgr, yuzler[0]);
-            _depo.Ekle(etiket, hazir);
-            YenidenEgit();
+            using Mat hizali = Goruntu.YuzuHizala(bgr, yuzler[0]);
+            _depo.Ekle(etiket, hizali);
+            _tanici.Ekle(etiket.Trim(), hizali);
         }
     }
 
