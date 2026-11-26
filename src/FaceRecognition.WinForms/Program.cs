@@ -25,6 +25,13 @@ internal static class Program
         genelHataYakalayici.GunlukcuyuAta(gunlukcu);
         gunlukcu.Bilgi($"FaceRecognition {Application.ProductVersion} açıldı.");
 
+        if (!OrtamKontrolu.MediaFoundationVar())
+        {
+            gunlukcu.Uyari("Media Foundation yok (Windows N?).");
+            MessageBox.Show(OrtamKontrolu.MediaFoundationMesaji, GenelHataYakalayici.Baslik, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
         try
         {
             using ServiceProvider servisler = ServisleriKur(gunlukcu, UygulamaYollari.ModelKlasoru(),
