@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Smoke testleri: "uygulama gercekten calisiyor mu?"
+       - DI kayitlari eksiksiz mi, exe acilip kapaniyor mu (her Windows'ta, CI dahil)
+       - Media Foundation var mi (OpenCV ister)
+       - Gercek orneklerle dogruluk: Ali'nin kendi bilgisayarindaki ornekler (repoda YOK) varsa birini-disarida-birak
+         olcumu; yoksa test atlanir. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FaceRecognition.WinForms\FaceRecognition.WinForms.csproj" />
+  </ItemGroup>
+
+</Project>
