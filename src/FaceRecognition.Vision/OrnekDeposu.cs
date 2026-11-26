@@ -1,0 +1,116 @@
+using System.Globalization;
+using FaceRecognition.Vision.Hatalar;
+using OpenCvSharp;
+
+namespace FaceRecognition.Vision;
+
+// Egitim ornekleri diskte: {kok}\<etiket>\<zaman>.png (hazirlanmis gri 160x160 yuz).
+// Kok: %LocalAppData%\FaceRecognition\ornekler. Klasor silinirse yeniden olusturulur. Kaldirinca KALIR (Ali karari).
+public sealed class OrnekDeposu
+{
+    public const int EtiketEnFazlaUzunluk = 30;
+
+    private readonly string _kok;
+
+    public OrnekDeposu(string kokKlasor)
+    {
+        _kok = kokKlasor;
+    }
+
+    // Etiket adi klasor adi olarak kullanilir: harf, rakam, bosluk, - ve _ ; 1-30 karakter.
+    public static string? EtiketHatasi(string etiket)
+    {
+        string ad = etiket.Trim();
+        if (ad.Length == 0)
+        {
+            return "Etiket adı boş olamaz.";
+        }
+        if (ad.Length > EtiketEnFazlaUzunluk)
+        {
+            return $"Etiket adı en fazla {EtiketEnFazlaUzunluk} karakter olabilir.";
+        }
+        if (!ad.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_'))
+        {
+            return "Etiket adında sadece harf, rakam, boşluk, - ve _ olabilir.";
+        }
+        return null;
+    }
+
+    public IReadOnlyList<EtiketBilgisi> Etiketler()
+    {
+        return Klasor().EnumerateDirectories()
+            .Select(d => new EtiketBilgisi(d.Name, d.EnumerateFiles("*.png").Count()))
+            .OrderBy(e => e.Ad, StringComparer.CurrentCulture)
+            .ToList();
+    }
+
+    // Hazirlanmis yuzu etiketin klasorune kaydeder.
+    public void Ekle(string etiket, Mat hazirYuz)
+    {
+        if (EtiketHatasi(etiket) is { } gecersiz)
+        {
+            throw new OrnekHatasi(gecersiz);
+        }
+        try
+        {
+            DirectoryInfo klasor = Klasor().CreateSubdirectory(etiket.Trim());
+            string ad = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".png";
+            Goruntu.PngYaz(Path.Combine(klasor.FullName, ad), hazirYuz);
+        }
+        catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
+        {
+            throw new OrnekHatasi($"Örnek kaydedilemedi: {hata.Message}", hata);
+        }
+    }
+
+    public void EtiketiSil(string etiket)
+    {
+        string yol = Path.Combine(Klasor().FullName, etiket);
+        try
+        {
+            if (Directory.Exists(yol))
+            {
+                Directory.Delete(yol, recursive: true);
+            }
+        }
+        catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
+        {
+            throw new OrnekHatasi($"Etiket silinemedi: {hata.Message}", hata);
+        }
+    }
+
+    // Tum ornekleri yukler (egitim icin). Okunamayan/bozuk dosyalar atlanir ve sayisi dondurulur.
+    // Donen Mat'leri cagiran Dispose eder.
+    public (Dictionary<string, IReadOnlyList<Mat>> Ornekler, int Atlanan) HepsiniYukle()
+    {
+        var ornekler = new Dictionary<string, IReadOnlyList<Mat>>();
+        int atlanan = 0;
+        foreach (DirectoryInfo etiket in Klasor().EnumerateDirectories())
+        {
+            var yuzler = new List<Mat>();
+            foreach (FileInfo dosya in etiket.EnumerateFiles("*.png"))
+            {
+                Mat? yuz = null;
+                try
+                {
+                    yuz = Goruntu.DosyadanOku(dosya.FullName, ImreadModes.Grayscale);
+                }
+                catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
+                {
+                    // okunamayan dosya: atlanir
+                }
+                if (yuz is null || yuz.Width != YuzTanici.YuzBoyutu || yuz.Height != YuzTanici.YuzBoyutu)
+                {
+                    yuz?.Dispose();
+                    atlanan++;
+                    continue;
+                }
+                yuzler.Add(yuz);
+            }
+            ornekler[etiket.Name] = yuzler;
+        }
+        return (ornekler, atlanan);
+    }
+
+    private DirectoryInfo Klasor() => Directory.CreateDirectory(_kok);
+}

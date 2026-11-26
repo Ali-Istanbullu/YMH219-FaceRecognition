@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FaceRecognition.Vision/FaceRecognition.Vision.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FaceRecognition.UnitTests/FaceRecognition.UnitTests.csproj" />
+  </Folder>
+</Solution>

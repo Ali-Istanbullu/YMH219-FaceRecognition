@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Goruntu isleme: yuz algilama (YuNet), yuz tanima (LBPH), ornek deposu, kamera. WinForms'u bilmez.
+       OpenCV'nin Windows DLL'leri (OpenCvSharp4.runtime.win) exe projesinde ve testlerde eklenir. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20261107" />
+  </ItemGroup>
+
+  <!-- YuNet modeli (232 KB, MIT) uygulamayla birlikte gelir: cikti klasorunde models\ altina kopyalanir. -->
+  <ItemGroup>
+    <None Include="..\..\models\face_detection_yunet_2023mar.onnx" Link="models\face_detection_yunet_2023mar.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\models\YUNET-LISANS.txt" Link="models\YUNET-LISANS.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
