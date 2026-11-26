@@ -30,6 +30,10 @@ jobs:
       - name: Birim testleri
         run: dotnet test tests/FaceRecognition.UnitTests -c Release
 
+      # Exe acilip kapaniyor mu, DI ve iki model calisiyor mu: kontrol edilmeden kurulum yayinlanmaz.
+      - name: Smoke testleri
+        run: dotnet test tests/FaceRecognition.SmokeTests -c Release --logger "console;verbosity=detailed"
+
       - name: Yayinla
         run: dotnet publish src/FaceRecognition.WinForms -c Release -r win-x64 --self-contained false -o publish/FaceRecognition
 
