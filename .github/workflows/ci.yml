@@ -1,5 +1,7 @@
 # CI: her push ve pull request'te derle + test et (temiz bir Windows sunucusunda).
 # Birim ve smoke testleri basarisizsa build kirmizi olur.
+# Tek is (job): derleme bir kez yapilir. Derleme basariliysa UC test adimi da HER ZAMAN calisir; biri kirmizi olsa da
+# digerleri calisir ve sonuclari gorunur (job sonunda yine kirmizi olur).
 # Kamera ve gercek yuz ornekleri GitHub sunucusunda yok: onlari isteyen test "atlandi" olur;
 # DI, iki modelin yuklenmesi, exe acilip kapanma burada da calisir.
 name: CI
@@ -34,15 +36,19 @@ jobs:
         run: dotnet restore
 
       - name: Derle
+        id: derle
         run: dotnet build --no-restore -c Release
 
       - name: Birim testleri
+        if: ${{ !cancelled() && steps.derle.outcome == 'success' }}
         run: dotnet test tests/FaceRecognition.UnitTests --no-build -c Release
 
       - name: Smoke testleri (DI, modeller, exe acilip kapaniyor mu)
+        if: ${{ !cancelled() && steps.derle.outcome == 'success' }}
         run: dotnet test tests/FaceRecognition.SmokeTests --no-build -c Release --logger "console;verbosity=detailed"
 
       # Bulut sunucusunun hizi degisken: performans testi kirmizi olsa da build kirilmaz, sonuc ciktida gorunur.
       - name: Performans testleri
+        if: ${{ !cancelled() && steps.derle.outcome == 'success' }}
         continue-on-error: true
         run: dotnet test tests/FaceRecognition.PerformanceTests --no-build -c Release --logger "console;verbosity=detailed"
