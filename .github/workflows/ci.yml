@@ -1,0 +1,48 @@
+# CI: her push ve pull request'te derle + test et (temiz bir Windows sunucusunda).
+# Birim ve smoke testleri basarisizsa build kirmizi olur.
+# Kamera ve gercek yuz ornekleri GitHub sunucusunda yok: onlari isteyen test "atlandi" olur;
+# DI, iki modelin yuklenmesi, exe acilip kapanma burada da calisir.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  derle-ve-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # OpenCV'nin DLL'i Media Foundation ister; Windows Server'da ayri bir ozellik, yoksa kurulur.
+      - name: Media Foundation
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "$env:windir\System32\mfplat.dll")) {
+            Install-WindowsFeature Server-Media-Foundation | Out-Host
+          }
+          foreach ($dll in "mf.dll", "mfplat.dll", "mfreadwrite.dll") {
+            if (-not (Test-Path "$env:windir\System32\$dll")) { throw "$dll yok" }
+          }
+
+      - name: Paketleri indir
+        run: dotnet restore
+
+      - name: Derle
+        run: dotnet build --no-restore -c Release
+
+      - name: Birim testleri
+        run: dotnet test tests/FaceRecognition.UnitTests --no-build -c Release
+
+      - name: Smoke testleri (DI, modeller, exe acilip kapaniyor mu)
+        run: dotnet test tests/FaceRecognition.SmokeTests --no-build -c Release --logger "console;verbosity=detailed"
+
+      # Bulut sunucusunun hizi degisken: performans testi kirmizi olsa da build kirilmaz, sonuc ciktida gorunur.
+      - name: Performans testleri
+        continue-on-error: true
+        run: dotnet test tests/FaceRecognition.PerformanceTests --no-build -c Release --logger "console;verbosity=detailed"
