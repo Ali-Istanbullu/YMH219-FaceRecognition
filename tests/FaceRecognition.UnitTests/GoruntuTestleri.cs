@@ -20,6 +20,68 @@ public sealed class GoruntuTestleri
         Assert.AreEqual(new Size(YuzTanici.YuzBoyutu, YuzTanici.YuzBoyutu), hazir.Size());
     }
 
+    // Kafa 30 derece egik: hizalamadan sonra iki goz ayni satirda, beklenen yerlerde (ustten %35, gozler arasi 48 px).
+    [TestMethod]
+    public void YuzuHazirla_GozlereGoreHizalar()
+    {
+        using var resim = new Mat(400, 400, MatType.CV_8UC1, Scalar.All(0));
+        var sag = new Point2f(150, 200);
+        double aci = 30 * Math.PI / 180;
+        var sol = new Point2f((float)(150 + 80 * Math.Cos(aci)), (float)(200 + 80 * Math.Sin(aci)));
+        Cv2.Circle(resim, new Point((int)sag.X, (int)sag.Y), 4, Scalar.All(255), -1);
+        Cv2.Circle(resim, new Point((int)sol.X, (int)sol.Y), 4, Scalar.All(255), -1);
+
+        using Mat hizali = Goruntu.YuzuHazirla(resim, new YuzBolgesi(new Rect(100, 120, 200, 200), 0.9f, sag, sol));
+
+        Assert.AreEqual(new Size(160, 160), hizali.Size());
+        // En parlak iki bolgenin merkezleri: (56, 56) ve (104, 56) civari olmali.
+        using var esik = new Mat();
+        Cv2.Threshold(hizali, esik, 200, 255, ThresholdTypes.Binary);
+        Cv2.FindContours(esik, out Point[][] konturlar, out _, RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        Point2f[] merkezler = konturlar.Select(k => { Moments m = Cv2.Moments(k); return new Point2f((float)(m.M10 / m.M00), (float)(m.M01 / m.M00)); })
+            .OrderBy(p => p.X).ToArray();
+        Assert.HasCount(2, merkezler);
+        Assert.AreEqual(56, merkezler[0].X, 3);
+        Assert.AreEqual(104, merkezler[1].X, 3);
+        Assert.AreEqual(56, merkezler[0].Y, 3);
+        Assert.AreEqual(56, merkezler[1].Y, 3);
+    }
+
+    [TestMethod]
+    public void ArkaPlanAnalizci_HepsiniDegil_EnSonKareyiIsler()
+    {
+        string klasor = YapayGoruntu.GeciciKlasor();
+        try
+        {
+            using var algilayici = new YuzAlgilayici(ModelYolu());
+            using var tanici = new YuzTanici();
+            var servis = new YuzServisi(algilayici, tanici, new OrnekDeposu(klasor));
+            using var analizci = new ArkaPlanAnalizci(servis);
+            int analizSayisi = 0;
+            using var bitti = new ManualResetEventSlim();
+            analizci.AnalizBitti += (_, _) => { Interlocked.Increment(ref analizSayisi); bitti.Set(); };
+            analizci.Baslat();
+
+            using var kare = new Mat(480, 640, MatType.CV_8UC3, Scalar.All(40));
+            for (int i = 0; i < 30; i++)
+            {
+                analizci.Ver(kare);   // analizden cok daha hizli kare ver
+            }
+            Assert.IsTrue(bitti.Wait(TimeSpan.FromSeconds(10)));
+            Thread.Sleep(500);
+            analizci.Durdur();
+
+            Assert.IsTrue(analizSayisi is >= 1 and < 30, $"kareler birikmemeli; analiz sayisi {analizSayisi}");
+        }
+        finally
+        {
+            if (Directory.Exists(klasor))
+            {
+                Directory.Delete(klasor, recursive: true);
+            }
+        }
+    }
+
     [TestMethod]
     public void DosyadanOku_TurkceYol_VeResimOlmayanDosya()
     {
@@ -85,14 +147,58 @@ public sealed class GoruntuTestleri
     }
 
     [TestMethod]
-    public void Analizci_YuzYoksa_BosSonuc()
+    public void Servis_YuzYoksa_AnalizBos_OrnekEklenmez()
     {
-        using var algilayici = new YuzAlgilayici(ModelYolu());
-        using var tanici = new YuzTanici();
-        var analizci = new GoruntuAnalizcisi(algilayici, tanici);
-        using var bos = new Mat(480, 640, MatType.CV_8UC3, Scalar.All(30));
+        string klasor = YapayGoruntu.GeciciKlasor();
+        try
+        {
+            using var algilayici = new YuzAlgilayici(ModelYolu());
+            using var tanici = new YuzTanici();
+            var servis = new YuzServisi(algilayici, tanici, new OrnekDeposu(klasor));
+            using var bos = new Mat(480, 640, MatType.CV_8UC3, Scalar.All(30));
 
-        Assert.IsEmpty(analizci.Analiz(bos));
+            Assert.IsEmpty(servis.Analiz(bos));
+            OrnekHatasi hata = Assert.ThrowsExactly<OrnekHatasi>(() => servis.OrnekEkle("Ali", bos));
+            StringAssert.Contains(hata.Message, "yüz bulunamadı");
+            Assert.IsEmpty(servis.Etiketler());
+        }
+        finally
+        {
+            Directory.Delete(klasor, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void Servis_DiskteOrnekVarsa_YenidenEgitir_EtiketSilinceAzalir()
+    {
+        string klasor = YapayGoruntu.GeciciKlasor();
+        try
+        {
+            var depo = new OrnekDeposu(klasor);
+            foreach ((string etiket, int kisi) in new[] { ("A", 1), ("B", 2) })
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    using Mat ornek = YapayGoruntu.Doku(kisi, i);
+                    depo.Ekle(etiket, ornek);
+                    Thread.Sleep(2);
+                }
+            }
+            using var algilayici = new YuzAlgilayici(ModelYolu());
+            using var tanici = new YuzTanici();
+            var servis = new YuzServisi(algilayici, tanici, depo);
+
+            Assert.AreEqual(0, servis.YenidenEgit());
+            Assert.AreEqual(2, servis.EgitilenEtiketSayisi);
+
+            servis.EtiketiSil("A");
+            Assert.AreEqual(1, servis.EgitilenEtiketSayisi);
+            Assert.AreEqual("B", servis.Etiketler().Single().Ad);
+        }
+        finally
+        {
+            Directory.Delete(klasor, recursive: true);
+        }
     }
 
     [TestMethod]

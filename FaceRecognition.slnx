@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/FaceRecognition.Vision/FaceRecognition.Vision.csproj" />
+    <Project Path="src/FaceRecognition.WinForms/FaceRecognition.WinForms.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FaceRecognition.UnitTests/FaceRecognition.UnitTests.csproj" />

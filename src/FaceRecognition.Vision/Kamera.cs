@@ -6,13 +6,15 @@ namespace FaceRecognition.Vision;
 // Kamerayi arka plan thread'inde okur. Her kare KareGeldi ile verilir; kare isleyen kod bitene kadar yeni kare
 // okunmaz (yavas bilgisayarda kareler kendiliginden atlanir, kuyruk birikmez, ekran donmaz).
 // SOZLESME: KareGeldi ve Kesildi ARKA PLAN thread'inden gelir; Mat sadece olay suresince gecerlidir.
+// Task degil ayri Thread: kare isleyen koddaki beklenmeyen bir hata (bug) gorevin icinde sessizce kaybolmaz,
+// uygulamanin genel hata yakalayicisina gider.
 public sealed class Kamera : IDisposable
 {
     private const int ArdArdaHataSiniri = 30;   // ~1 sn boyunca kare gelmezse kamera kesildi sayilir
 
     private VideoCapture? _kayit;
     private CancellationTokenSource? _iptal;
-    private Task? _dongu;
+    private Thread? _dongu;
 
     public event Action<Mat>? KareGeldi;
     public event Action<Exception>? Kesildi;
@@ -36,7 +38,8 @@ public sealed class Kamera : IDisposable
         _kayit = kayit;
         _iptal = new CancellationTokenSource();
         CancellationToken iptal = _iptal.Token;
-        _dongu = Task.Run(() => Oku(kayit, iptal));
+        _dongu = new Thread(() => Oku(kayit, iptal)) { IsBackground = true, Name = "Kamera" };
+        _dongu.Start();
     }
 
     // Donguyu bitirir ve kamerayi birakir (kare isleniyorsa onun bitmesini bekler).
@@ -47,7 +50,7 @@ public sealed class Kamera : IDisposable
             return;
         }
         _iptal!.Cancel();
-        _dongu.Wait();
+        _dongu.Join();
         _dongu = null;
         _iptal.Dispose();
         _iptal = null;

@@ -63,6 +63,39 @@ public sealed class OrnekDeposu
         }
     }
 
+    // Bir etiketin ornek dosyalari (eskiden yeniye).
+    public IReadOnlyList<OrnekDosyasi> Ornekler(string etiket)
+    {
+        var klasor = new DirectoryInfo(Path.Combine(Klasor().FullName, etiket));
+        if (!klasor.Exists)
+        {
+            return [];
+        }
+        return klasor.EnumerateFiles("*.png")
+            .OrderBy(d => d.Name, StringComparer.Ordinal)
+            .Select(d => new OrnekDosyasi(etiket, d.FullName, d.LastWriteTime))
+            .ToList();
+    }
+
+    // Tek bir ornegi siler (sadece bu deponun icindeki .png dosyalari silinebilir).
+    public void OrnekSil(string yol)
+    {
+        string tamYol = Path.GetFullPath(yol);
+        string kok = Path.GetFullPath(Klasor().FullName) + Path.DirectorySeparatorChar;
+        if (!tamYol.StartsWith(kok, StringComparison.OrdinalIgnoreCase) || !tamYol.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Ornek deposu disinda dosya silinemez.", nameof(yol));   // bug: arayuz baska yol vermez
+        }
+        try
+        {
+            File.Delete(tamYol);
+        }
+        catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
+        {
+            throw new OrnekHatasi($"Örnek silinemedi: {hata.Message}", hata);
+        }
+    }
+
     public void EtiketiSil(string etiket)
     {
         string yol = Path.Combine(Klasor().FullName, etiket);

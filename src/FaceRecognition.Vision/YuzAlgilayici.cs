@@ -39,7 +39,8 @@ public sealed class YuzAlgilayici : IDisposable
             bgr.CopyTo(kucuk);
         }
 
-        // Her satir bir yuz: x, y, genislik, yukseklik, 5 yuz noktasi (10 deger), skor (15. sutun).
+        // Her satir bir yuz: x, y, genislik, yukseklik, 5 yuz noktasi (sag goz, sol goz, burun, agiz sag/sol: 10 deger),
+        // skor (15. sutun).
         using var yuzler = new Mat();
         algilayici.Detect(kucuk, yuzler);
         var sonuc = new List<YuzBolgesi>();
@@ -52,7 +53,10 @@ public sealed class YuzAlgilayici : IDisposable
                 (int)(yuzler.At<float>(i, 2) / olcek), (int)(yuzler.At<float>(i, 3) / olcek)) & tumGoruntu;
             if (kutu.Width > 0 && kutu.Height > 0)
             {
-                sonuc.Add(new YuzBolgesi(kutu, yuzler.At<float>(i, 14)));
+                // 4-5: sag goz, 6-7: sol goz (YuNet'in yuz noktalari)
+                var sagGoz = new Point2f((float)(yuzler.At<float>(i, 4) / olcek), (float)(yuzler.At<float>(i, 5) / olcek));
+                var solGoz = new Point2f((float)(yuzler.At<float>(i, 6) / olcek), (float)(yuzler.At<float>(i, 7) / olcek));
+                sonuc.Add(new YuzBolgesi(kutu, yuzler.At<float>(i, 14), sagGoz, solGoz));
             }
         }
         return sonuc;

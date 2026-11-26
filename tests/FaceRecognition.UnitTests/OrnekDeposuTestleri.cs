@@ -80,6 +80,35 @@ public sealed class OrnekDeposuTestleri
     }
 
     [TestMethod]
+    public void Ornekler_Listelenir_TekOrnekSilinir_DisaridakiDosyaSilinemez()
+    {
+        var depo = new OrnekDeposu(_klasor);
+        using Mat yuz = YapayGoruntu.Doku(1, 0);
+        depo.Ekle("A", yuz);
+        Thread.Sleep(2);
+        depo.Ekle("A", yuz);
+
+        IReadOnlyList<OrnekDosyasi> ornekler = depo.Ornekler("A");
+        Assert.HasCount(2, ornekler);
+        Assert.IsEmpty(depo.Ornekler("yok"));
+
+        depo.OrnekSil(ornekler[0].Yol);
+        Assert.HasCount(1, depo.Ornekler("A"));
+
+        string disarida = Path.Combine(Path.GetTempPath(), $"disarida-{Guid.NewGuid():N}.png");
+        File.WriteAllText(disarida, "x");
+        try
+        {
+            Assert.ThrowsExactly<ArgumentException>(() => depo.OrnekSil(disarida));
+            Assert.IsTrue(File.Exists(disarida));
+        }
+        finally
+        {
+            File.Delete(disarida);
+        }
+    }
+
+    [TestMethod]
     public void BozukVeYanlisBoyutluDosyalar_AtlanirVeSayilir()
     {
         var depo = new OrnekDeposu(_klasor);
