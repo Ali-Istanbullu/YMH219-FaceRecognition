@@ -51,6 +51,7 @@ public sealed class AnaForm : Form
         _gunlukcu = gunlukcu;
 
         Text = "FaceRecognition — OpenCV ile Yüz Algılama ve Tanıma";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         // Olculer 96 DPI'a gore yazildi; ekran olcegi %125/%150 ise WinForms hepsini buyutur (Ali'de sag panel sigmiyordu).
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
