@@ -5,7 +5,7 @@
 ;  Elle:
 ;    dotnet publish src/FaceRecognition.WinForms -c Release -r win-x64 --self-contained false -o publish/FaceRecognition
 ;    ISCC.exe installer\FaceRecognition.iss
-;  Cikti: installer\Output\FaceRecognition-Kurulum-1.0.0.exe
+;  Cikti: installer\Output\FaceRecognition-Kurulum-1.0.1.exe
 ;
 ;  Gereksinimler:
 ;    - .NET 10 Desktop Runtime (x64): yoksa indirilip sessizce kurulur; olmazsa kurulum hata verip durur.
@@ -18,7 +18,7 @@
 
 #define UygulamaAdi "FaceRecognition"
 #define GorunenAd "FaceRecognition"
-#define UygulamaSurumu "1.0.0"
+#define UygulamaSurumu "1.0.1"
 #define Yayinci "Ali İstanbullu"
 #define ExeAdi "FaceRecognition.exe"
 #define YayinKlasoru "..\publish\FaceRecognition"

@@ -60,7 +60,7 @@ Her şey bilgisayarda, **internetsiz** çalışır. **YMH219 Nesne Tabanlı Prog
 ## Kurulum
 
 [Releases](https://github.com/Ali-Istanbullu/YMH219-FaceRecognition/releases) sayfasından
-`FaceRecognition-Kurulum-1.0.0.exe` (62,5 MB) indirilip çalıştırılır. Modeller kurulumun içindedir.
+`FaceRecognition-Kurulum-1.0.1.exe` (62,5 MB) indirilip çalıştırılır. Modeller kurulumun içindedir.
 
 | Gereksinim | Kurulum ne yapıyor |
 |---|---|
