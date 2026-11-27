@@ -30,9 +30,10 @@ public sealed class AnaForm : Form
     private readonly Button _ornekler = Buton("Örnekler...");
     private readonly Button _yuzleriKaydet = Buton("Yüzleri kaydet");
     private readonly Button _klasoruAc = Buton("Klasörü aç");
-    private readonly Label _kaynakDurumu = new() { AutoSize = true, MaximumSize = new System.Drawing.Size(360, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(3, 6, 3, 6) };
-    private readonly Label _modelDurumu = new() { AutoSize = true, MaximumSize = new System.Drawing.Size(360, 0), Margin = new Padding(3, 6, 3, 6) };
+    private readonly Label _kaynakDurumu = new() { AutoSize = true, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(3, 6, 3, 6) };
+    private readonly Label _modelDurumu = new() { AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
     private readonly ListBox _sonucListesi = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
+    private readonly TableLayoutPanel _sagPanel = new() { Dock = DockStyle.Right, Width = 390, ColumnCount = 1, Padding = new Padding(8), AutoScroll = true };
 
     private readonly Lock _kareKilidi = new();
     private Mat? _sonKare;                      // son goruntu (kamera ya da resim): O1 kaydetme ve O3 ornek ekleme icin
@@ -56,24 +57,29 @@ public sealed class AnaForm : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9.75f);
-        MinimumSize = new System.Drawing.Size(960, 600);
+        MinimumSize = new System.Drawing.Size(760, 520);
         Size = new System.Drawing.Size(1180, 720);
         StartPosition = FormStartPosition.CenterScreen;
 
-        var sagPanel = new TableLayoutPanel { Dock = DockStyle.Right, Width = 390, ColumnCount = 1, Padding = new Padding(8) };
-        sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        sagPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        sagPanel.Controls.Add(Kutu("Görüntü kaynağı", Satir(_kameraBaslat, _kameraDurdur, _goruntuSec), _kaynakDurumu));
-        sagPanel.Controls.Add(Kutu("Tanıma", Satir(_ornekler), _modelDurumu));
-        var sonucKutusu = Kutu("Algılanan yüzler", _sonucListesi);
-        sonucKutusu.Dock = DockStyle.Fill;
-        sagPanel.Controls.Add(sonucKutusu);
-        sagPanel.Controls.Add(Kutu("Yüzleri kaydet (Resimler\\FaceRecognition)", Satir(_yuzleriKaydet, _klasoruAc)));
+        // Sag panel (Ali'nin 2. bilgisayarinda yarim gorundu): genislik pencereye oranla (%34, en az 330 / en cok 480
+        // mantiksal piksel); dugmeler esit sutunlara yayilir (tasamaz), yazilar panel genisliginde kaydirilir,
+        // panel yine de sigmazsa kaydirma cubugu cikar.
+        _sagPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _sagPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        _sagPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _sagPanel.Controls.Add(Kutu("Görüntü kaynağı", DugmeSatiri(_kameraBaslat, _kameraDurdur, _goruntuSec), _kaynakDurumu), 0, 0);
+        _sagPanel.Controls.Add(Kutu("Tanıma", DugmeSatiri(_ornekler), _modelDurumu), 0, 1);
+        var sonucKutusu = new GroupBox { Text = "Algılanan yüzler", Dock = DockStyle.Fill, Padding = new Padding(6), MinimumSize = new System.Drawing.Size(0, 120) };
+        sonucKutusu.Controls.Add(_sonucListesi);
+        _sagPanel.Controls.Add(sonucKutusu, 0, 2);
+        _sagPanel.Controls.Add(Kutu("Yüzleri kaydet (Resimler\\FaceRecognition)", DugmeSatiri(_yuzleriKaydet, _klasoruAc)), 0, 3);
 
         Controls.Add(_resimKutusu);
-        Controls.Add(sagPanel);
+        Controls.Add(_sagPanel);
+        Resize += (_, _) => SagPaneliBoyutla();
+        _sagPanel.ClientSizeChanged += (_, _) => YazilariSigdir();
 
         _kameraBaslat.Click += (_, _) => KamerayiBaslat();
         _kameraDurdur.Click += (_, _) => KamerayiDurdur();
@@ -86,7 +92,7 @@ public sealed class AnaForm : Form
         _analizci.AnalizBitti += AnalizBitti;
         _analizci.Hata += AnalizHatasi;
 
-        Load += (_, _) => EkranaSigdir(this);
+        Load += (_, _) => { EkranaSigdir(this); SagPaneliBoyutla(); };
         Shown += (_, _) => { Egit(); DurumuGoster(); };
         FormClosing += (_, _) => { _kamera.Durdur(); _analizci.Durdur(); };
     }
@@ -102,28 +108,49 @@ public sealed class AnaForm : Form
         pencere.Location = new System.Drawing.Point(alan.Left + (alan.Width - pencere.Width) / 2, alan.Top + (alan.Height - pencere.Height) / 2);
     }
 
-    private static Button Buton(string metin) => new() { Text = metin, AutoSize = true, MinimumSize = new System.Drawing.Size(92, 32) };
+    private static Button Buton(string metin) =>
+        new() { Text = metin, AutoEllipsis = true, Dock = DockStyle.Fill, MinimumSize = new System.Drawing.Size(0, 32), Margin = new Padding(2) };
 
-    private static FlowLayoutPanel Satir(params Control[] kontroller)
+    // Dugmeler esit genislikte yan yana; panel daralirsa dugmeler de daralir (yazi sigmazsa "..." ile kisalir).
+    private static TableLayoutPanel DugmeSatiri(params Button[] dugmeler)
     {
-        var satir = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true };
-        satir.Controls.AddRange(kontroller);
+        var satir = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = dugmeler.Length, RowCount = 1, Margin = new Padding(0) };
+        foreach (Button dugme in dugmeler)
+        {
+            satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / dugmeler.Length));
+            satir.Controls.Add(dugme);
+        }
         return satir;
     }
 
     private static GroupBox Kutu(string baslik, params Control[] icerik)
     {
-        var kutu = new GroupBox { Text = baslik, Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
-        var duzen = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
-        if (icerik.Length == 1 && icerik[0] is ListBox liste)
+        var kutu = new GroupBox { Text = baslik, Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6) };
+        var duzen = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1 };
+        duzen.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (Control kontrol in icerik)
         {
-            kutu.AutoSize = false;
-            kutu.Controls.Add(liste);
-            return kutu;
+            duzen.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            duzen.Controls.Add(kontrol);
         }
-        duzen.Controls.AddRange(icerik);
         kutu.Controls.Add(duzen);
         return kutu;
+    }
+
+    // Sag panel pencerenin %34'u; en az 330, en cok 480 mantiksal piksel (ekran olcegiyle buyur).
+    private void SagPaneliBoyutla()
+    {
+        int enAz = LogicalToDeviceUnits(330), enCok = LogicalToDeviceUnits(480);
+        int istenen = Math.Clamp(ClientSize.Width * 34 / 100, enAz, enCok);
+        _sagPanel.Width = Math.Min(istenen, Math.Max(enAz, ClientSize.Width - LogicalToDeviceUnits(200)));
+    }
+
+    // Durum yazilari panelin icinde alt satira kayar (sabit genislik yok).
+    private void YazilariSigdir()
+    {
+        int genislik = Math.Max(LogicalToDeviceUnits(100), _sagPanel.ClientSize.Width - LogicalToDeviceUnits(40));
+        _kaynakDurumu.MaximumSize = new System.Drawing.Size(genislik, 0);
+        _modelDurumu.MaximumSize = new System.Drawing.Size(genislik, 0);
     }
 
     // ============================ Kamera ============================
